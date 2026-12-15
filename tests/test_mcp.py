@@ -1,4 +1,12 @@
+import json
+from datetime import datetime
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
+
 import pytest
+
+from memorg.mcp.server import MemorgMCP
+from memorg.models import MatchType, SearchResult, SearchScope
 
 def test_mcp_import():
     """Test that the MCP server can be imported."""
@@ -17,3 +25,128 @@ def test_mcp_initialization():
         assert mcp.mcp is not None
     except Exception as e:
         pytest.fail(f"Failed to initialize MemorgMCP: {e}")
+
+# Tool behaviour, with a mocked MemorgSystem (no OpenAI or disk access).
+
+_NOW = datetime(2026, 1, 2, 3, 4, 5)
+
+
+@pytest.fixture
+def server():
+    server = MemorgMCP()
+    server.system = AsyncMock()
+    return server
+
+
+async def _call(server, name, **arguments):
+    """Call a tool through FastMCP and decode its JSON text result."""
+    (content,) = await server.mcp.call_tool(name, arguments)
+    return json.loads(content.text)
+
+
+async def test_registers_the_six_tools(server):
+    names = {tool.name for tool in await server.mcp.list_tools()}
+    assert names == {
+        "create_session", "start_conversation", "add_exchange",
+        "search_context", "get_memory_usage", "optimize_context",
+    }
+
+
+async def test_create_session(server):
+    server.system.create_session.return_value = SimpleNamespace(
+        id="s1", created_at=_NOW, user_id="u1", system_config={"max_tokens": 10}
+    )
+    result = await _call(server, "create_session", user_id="u1", config={"max_tokens": 10})
+    server.system.create_session.assert_awaited_once_with("u1", {"max_tokens": 10})
+    assert result == {
+        "session_id": "s1",
+        "created_at": _NOW.isoformat(),
+        "user_id": "u1",
+        "system_config": {"max_tokens": 10},
+    }
+
+
+async def test_start_conversation(server):
+    server.system.start_conversation.return_value = SimpleNamespace(
+        id="c1", created_at=_NOW, title="Title", summary="Summary"
+    )
+    result = await _call(server, "start_conversation", session_id="s1")
+    server.system.start_conversation.assert_awaited_once_with("s1")
+    assert result == {
+        "conversation_id": "c1",
+        "created_at": _NOW.isoformat(),
+        "title": "Title",
+        "summary": "Summary",
+    }
+
+
+async def test_add_exchange(server):
+    server.system.add_exchange.return_value = SimpleNamespace(
+        id="e1",
+        created_at=_NOW,
+        user_message=SimpleNamespace(raw_content="hi"),
+        system_message=SimpleNamespace(raw_content="hello"),
+        importance_score=0.5,
+    )
+    result = await _call(server, "add_exchange", topic_id="t1", user_message="hi", system_message="hello")
+    server.system.add_exchange.assert_awaited_once_with("t1", "hi", "hello")
+    assert result == {
+        "exchange_id": "e1",
+        "created_at": _NOW.isoformat(),
+        "user_message": "hi",
+        "system_message": "hello",
+        "importance_score": 0.5,
+    }
+
+
+async def test_search_context(server):
+    server.system.search_context.return_value = [
+        SearchResult(entity=SimpleNamespace(content="some text"), score=0.9, match_type=MatchType.SEMANTIC),
+        SearchResult(entity=SimpleNamespace(title="A topic"), score=0.4, match_type=MatchType.KEYWORD),
+    ]
+    result = await _call(server, "search_context", query="q", scope="TOPIC", max_results=5)
+    server.system.search_context.assert_awaited_once_with("q", SearchScope.TOPIC, 5)
+    assert result == {
+        "query": "q",
+        "results": [
+            {"score": 0.9, "content": "some text", "type": "semantic"},
+            {"score": 0.4, "content": "A topic", "type": "keyword"},
+        ],
+        "total_results": 2,
+    }
+
+
+async def test_search_context_unknown_scope_falls_back_to_all(server):
+    server.system.search_context.return_value = []
+    result = await _call(server, "search_context", query="q", scope="BOGUS")
+    server.system.search_context.assert_awaited_once_with("q", SearchScope.ALL, 10)
+    assert result == {"query": "q", "results": [], "total_results": 0}
+
+
+async def test_get_memory_usage_fills_missing_keys_with_zero(server):
+    server.system.get_memory_usage.return_value = {"total_tokens": 7, "vector_count": 2}
+    result = await _call(server, "get_memory_usage")
+    assert result == {
+        "total_tokens": 7,
+        "active_items": 0,
+        "compressed_items": 0,
+        "vector_count": 2,
+        "index_size": 0,
+    }
+
+
+async def test_optimize_context(server):
+    server.system.optimize_context.return_value = "short"
+    result = await _call(server, "optimize_context", content="a longer text", max_tokens=3)
+    server.system.optimize_context.assert_awaited_once_with("a longer text", [], 3)
+    assert result == {
+        "optimized_content": "short",
+        "original_length": len("a longer text"),
+        "optimized_length": len("short"),
+    }
+
+
+async def test_system_errors_propagate(server):
+    server.system.start_conversation.side_effect = RuntimeError("storage down")
+    with pytest.raises(Exception, match="storage down"):
+        await server.mcp.call_tool("start_conversation", {"session_id": "s1"})
