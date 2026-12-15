@@ -8,10 +8,15 @@ import asyncio
 import logging
 from dotenv import load_dotenv
 
+from memorg._env import LOG_LEVELS, db_path_from_env, log_level_from_env
 from memorg.mcp.server import MemorgMCP
 
 def main():
     """Main entry point for the Memorg MCP server CLI."""
+    # Load .env first, so that MEMORG_* variables defined there become the
+    # defaults of the flags below. Explicit flags still win.
+    load_dotenv()
+
     parser = argparse.ArgumentParser(description="Memorg MCP Server")
     parser.add_argument(
         "--host",
@@ -26,21 +31,18 @@ def main():
     )
     parser.add_argument(
         "--db-path",
-        default="memorg.db",
-        help="Path to the database file (default: memorg.db)"
+        default=db_path_from_env(),
+        help="Path to the database file (default: $MEMORG_DB_PATH or memorg.db)"
     )
     parser.add_argument(
         "--log-level",
-        default="INFO",
-        choices=["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"],
-        help="Logging level (default: INFO)"
+        default=log_level_from_env(),
+        choices=LOG_LEVELS,
+        help="Logging level (default: $MEMORG_LOG_LEVEL or INFO)"
     )
     
     args = parser.parse_args()
 
-    # Load environment variables
-    load_dotenv()
-    
     # Configure logging
     logging.basicConfig(
         level=getattr(logging, args.log_level),

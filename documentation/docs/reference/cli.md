@@ -12,13 +12,15 @@ Interactive chat CLI implemented in `memorg.cli:MemorgCLI` (entry point `memorg.
 memorg
 ```
 
-The CLI takes no command-line flags — it is configured purely via environment variables and the working directory. It writes to `memorg.db` (and `memorg.usearch`) in the directory where it is launched.
+The CLI takes no command-line flags — it is configured purely via environment variables and the working directory. It writes to `memorg.db` (and `memorg.usearch`) in the directory where it is launched, unless `MEMORG_DB_PATH` names another path.
 
 ### Environment Variables
 
 | Variable | Required | Description |
 |----------|----------|-------------|
-| `OPENAI_API_KEY` | Yes | OpenAI API key. May be supplied via `.env` (the CLI calls `dotenv.load_dotenv()` at import). |
+| `OPENAI_API_KEY` | Yes | OpenAI API key. May be supplied via `.env` (the CLI calls `dotenv.load_dotenv()` when it starts). |
+| `MEMORG_DB_PATH` | No | Database path. Default `memorg.db`. |
+| `MEMORG_LOG_LEVEL` | No | Log level, default `INFO`. An unknown value logs a warning and uses `INFO`. |
 
 Missing key behaviour: the CLI prints `Please set OPENAI_API_KEY environment variable` and exits.
 
@@ -69,8 +71,8 @@ memorg-mcp [--host HOST] [--port PORT] [--db-path PATH] [--log-level LEVEL]
 |--------|---------|-------------|
 | `--host` | `127.0.0.1` | Host to bind |
 | `--port` | `3000` | Port to bind |
-| `--db-path` | `memorg.db` | SQLite + USearch base path |
-| `--log-level` | `INFO` | One of `DEBUG`, `INFO`, `WARNING`, `ERROR`, `CRITICAL` |
+| `--db-path` | `$MEMORG_DB_PATH`, else `memorg.db` | SQLite + USearch base path |
+| `--log-level` | `$MEMORG_LOG_LEVEL`, else `INFO` | One of `DEBUG`, `INFO`, `WARNING`, `ERROR`, `CRITICAL` |
 
 ### Log Levels
 

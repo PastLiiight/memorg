@@ -11,6 +11,7 @@ from rich.table import Table
 import json
 import logging
 
+from memorg._env import db_path_from_env, log_level_from_env
 from memorg.main import MemorgSystem
 from memorg.models import SearchScope
 from memorg.storage.sqlite_storage import SQLiteStorageAdapter
@@ -319,8 +320,9 @@ async def main():
     # Application setup lives here, not at import time, so that importing
     # memorg never changes the host's logging or environment.
     load_dotenv()
+    log_level = log_level_from_env()
     logging.basicConfig(
-        level=logging.INFO,
+        level=getattr(logging, log_level),
         format='%(asctime)s - %(name)s - %(levelname)s - %(message)s',
         handlers=[
             logging.FileHandler('memorg.log'),
@@ -332,7 +334,7 @@ async def main():
         print("Please set OPENAI_API_KEY environment variable")
         return
 
-    cli = MemorgCLI(api_key)
+    cli = MemorgCLI(api_key, db_path=db_path_from_env())
     await cli.chat()
 
 if __name__ == "__main__":

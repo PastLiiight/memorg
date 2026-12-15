@@ -7,8 +7,10 @@ Memorg has very few required knobs: an OpenAI key and a database path. Everythin
 | Variable | Required | Read by | Notes |
 |----------|----------|---------|-------|
 | `OPENAI_API_KEY` | Yes | CLI, MCP server | The CLI loads `.env` via `python-dotenv`; exits with a message if missing. |
+| `MEMORG_DB_PATH` | No | CLI, MCP server | Database path, default `memorg.db`. For `memorg-mcp` it is the default of `--db-path`; the flag wins. |
+| `MEMORG_LOG_LEVEL` | No | CLI, MCP server | `DEBUG`, `INFO`, `WARNING`, `ERROR` or `CRITICAL` (any case), default `INFO`. An unknown value logs a warning and uses `INFO`. For `memorg-mcp` it is the default of `--log-level`; the flag wins. |
 
-The CLI loads `.env` at import time (`from dotenv import load_dotenv; load_dotenv()`), so any variables defined there are picked up automatically.
+Both CLIs load `.env` from the working directory when they start (in `main()`, not when memorg is imported), so any variables defined there are picked up automatically.
 
 ```
 # .env
@@ -105,7 +107,7 @@ window_optimizer = ContextWindowOptimizer(
 
 ## CLI Flags
 
-The interactive CLI itself does not accept flags beyond standard Python interpreter behaviour — it reads `OPENAI_API_KEY` from the environment and writes to `memorg.db` in the current directory.
+The interactive CLI itself does not accept flags beyond standard Python interpreter behaviour — it reads `OPENAI_API_KEY` from the environment and writes to `MEMORG_DB_PATH`, or `memorg.db` in the current directory when that is unset.
 
 The MCP server is fully configurable from the command line:
 
