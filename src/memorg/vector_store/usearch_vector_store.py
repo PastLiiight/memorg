@@ -6,12 +6,17 @@ import aiosqlite
 import numpy as np
 from usearch.index import Index
 from .vector_store import VectorStore
+from memorg.model_config import DEFAULT_EMBEDDING_DIM
 import logging
 
 logger = logging.getLogger(__name__)
 
+
+class EmbeddingDimensionMismatch(ValueError):
+    """An existing index was built for a different embedding size."""
+
 class USearchVectorStore(VectorStore):
-    def __init__(self, db_path: str = "memorg.db", vector_dim: int = 1536):
+    def __init__(self, db_path: str = "memorg.db", vector_dim: int = DEFAULT_EMBEDDING_DIM):
         self.db_path = db_path
         self.vector_dim = vector_dim
         # Use the same name as the db file but with .usearch extension
@@ -48,6 +53,13 @@ class USearchVectorStore(VectorStore):
             if os.path.exists(self.index_path):
                 logger.info(f"Loading existing USearch index from {self.index_path}")
                 self.index = Index.restore(self.index_path)
+                if self.index is not None and self.index.ndim != self.vector_dim:
+                    raise EmbeddingDimensionMismatch(
+                        f"USearch index {self.index_path} stores {self.index.ndim}-dim "
+                        f"vectors but vector_dim={self.vector_dim} was requested; use "
+                        f"the same embedding model/dimension the index was built "
+                        f"with, or point db_path at a new database"
+                    )
             else:
                 logger.info("Creating new USearch index")
                 self.index = Index(
@@ -59,6 +71,8 @@ class USearchVectorStore(VectorStore):
                     expansion_search=64  # Control quality of search
                 )
                 self._persist_index()
+        except EmbeddingDimensionMismatch:
+            raise
         except Exception as e:
             logger.error(f"Error initializing USearch index: {e}")
             # Create a new index if loading fails

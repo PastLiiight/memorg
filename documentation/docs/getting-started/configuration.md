@@ -40,6 +40,36 @@ In-memory mode is useful for tests:
 storage = SQLiteStorageAdapter(":memory:")
 ```
 
+## Models
+
+`MemorgSystem` takes the chat model, the embedding model and the embedding size as arguments. The defaults are the values memorg has always used.
+
+| Argument | Default | Used for |
+|----------|---------|----------|
+| `chat_model` | `gpt-4o-mini` | summaries, entity extraction, token optimization, CLI replies, and choosing the tiktoken tokenizer |
+| `embedding_model` | `text-embedding-ada-002` | embeddings for exchanges, memory items and search queries |
+| `embedding_dim` | the vector store's `vector_dim` | checked against the vector store; must match the embedding model's output size |
+
+```python
+from openai import AsyncOpenAI
+from memorg.main import MemorgSystem
+from memorg.storage.sqlite_storage import SQLiteStorageAdapter
+from memorg.vector_store.usearch_vector_store import USearchVectorStore
+
+system = MemorgSystem(
+    storage=SQLiteStorageAdapter("memorg.db"),
+    vector_store=USearchVectorStore("memorg.db", vector_dim=1536),
+    openai_client=AsyncOpenAI(),
+    chat_model="gpt-4.1-mini",
+    embedding_model="text-embedding-3-small",  # 1536 dimensions
+    embedding_dim=1536,
+)
+```
+
+If tiktoken does not know `chat_model`, memorg counts tokens with the `o200k_base` encoding.
+
+An existing `.usearch` index keeps the dimension it was built with. Opening it with a different `vector_dim` raises `EmbeddingDimensionMismatch` (a `ValueError`) instead of mixing vector sizes; use a new `db_path` when you switch to an embedding model with another size. Passing an `embedding_dim` that differs from the vector store's `vector_dim` raises `ValueError` too.
+
 ## Session Configuration
 
 Sessions carry an opaque `system_config` dict that the application can use to record per-session preferences. Memorg itself does not interpret these fields — they are stored as JSON alongside the session.

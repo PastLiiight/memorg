@@ -4,7 +4,11 @@ from datetime import datetime
 import math
 from memorg.models import Exchange, Topic, Conversation, Entity, SearchResult, MatchType
 from openai import AsyncOpenAI
-import tiktoken
+from memorg.model_config import (
+    DEFAULT_CHAT_MODEL,
+    DEFAULT_EMBEDDING_MODEL,
+    encoding_for_model,
+)
 import json
 import logging
 
@@ -57,9 +61,16 @@ class SimpleQueryProcessor(QueryProcessor):
     2. Expanding search terms for better matching
     3. Extracting named entities for entity-based search
     """
-    def __init__(self, openai_client: AsyncOpenAI):
+    def __init__(
+        self,
+        openai_client: AsyncOpenAI,
+        model: str = DEFAULT_CHAT_MODEL,
+        embedding_model: str = DEFAULT_EMBEDDING_MODEL,
+    ):
+        self.model = model
+        self.embedding_model = embedding_model
         self.openai_client = openai_client
-        self.encoding = tiktoken.encoding_for_model("gpt-4o-mini")
+        self.encoding = encoding_for_model(model)
         logger.info("Initialized SimpleQueryProcessor with OpenAI client")
 
     async def process(self, raw_query: str, context: Dict[str, Any]) -> ProcessedQuery:
@@ -84,7 +95,7 @@ class SimpleQueryProcessor(QueryProcessor):
         # Generate semantic embedding for the query
         logger.debug("Generating semantic embedding")
         embedding_response = await self.openai_client.embeddings.create(
-            model="text-embedding-ada-002",
+            model=self.embedding_model,
             input=raw_query
         )
         semantic_embedding = embedding_response.data[0].embedding
@@ -97,7 +108,7 @@ class SimpleQueryProcessor(QueryProcessor):
         # Use OpenAI to extract entities
         logger.debug("Extracting entities from query")
         response = await self.openai_client.chat.completions.create(
-            model="gpt-4o-mini",
+            model=self.model,
             messages=[
                 {
                     "role": "system",

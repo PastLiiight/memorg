@@ -7,6 +7,7 @@ from memorg.models import (
     SearchScope, SearchResult, MatchType, Message, ParsedContent
 )
 from openai import AsyncOpenAI
+from memorg.model_config import DEFAULT_EMBEDDING_MODEL
 from memorg.storage.storage_adapter import StorageAdapter
 from memorg.vector_store.vector_store import VectorStore
 
@@ -20,7 +21,13 @@ class ContextStore:
     and OpenAI services to maintain and search through conversation history.
     """
 
-    def __init__(self, storage: StorageAdapter, vector_store: VectorStore, openai_client: AsyncOpenAI):
+    def __init__(
+        self,
+        storage: StorageAdapter,
+        vector_store: VectorStore,
+        openai_client: AsyncOpenAI,
+        embedding_model: str = DEFAULT_EMBEDDING_MODEL,
+    ):
         """
         Initialize the ContextStore with required dependencies.
         
@@ -28,10 +35,12 @@ class ContextStore:
             storage: Adapter for persistent storage operations
             vector_store: Service for vector-based similarity search
             openai_client: Client for OpenAI API operations
+            embedding_model: OpenAI embedding model used for exchange embeddings
         """
         self.storage = storage
         self.vector_store = vector_store
         self.openai_client = openai_client
+        self.embedding_model = embedding_model
         logger.info("Initialized ContextStore with storage, vector store, and OpenAI client")
 
     async def create_session(self, user_id: str, config: Dict[str, Any]) -> Session:
@@ -199,7 +208,7 @@ class ContextStore:
         # Generate embeddings for messages
         combined_text = f"User: {user_message}\nSystem: {system_message}"
         embedding_response = await self.openai_client.embeddings.create(
-            model="text-embedding-ada-002",
+            model=self.embedding_model,
             input=combined_text
         )
         embedding = embedding_response.data[0].embedding

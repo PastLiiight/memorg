@@ -3,6 +3,7 @@ from datetime import datetime
 import uuid
 import json
 from openai import AsyncOpenAI
+from memorg.model_config import DEFAULT_EMBEDDING_MODEL
 
 from memorg.memory.core import MemoryItem, MemoryType, MemoryScope, SearchResult, MemoryQuery, MemoryStore
 from memorg.storage.storage_adapter import StorageAdapter
@@ -12,8 +13,15 @@ from memorg.models import Session, Conversation, Topic, Exchange, Message, Parse
 class HierarchicalMemoryStore(MemoryStore):
     """Implementation of MemoryStore using the existing hierarchical storage system."""
     
-    def __init__(self, storage: StorageAdapter, vector_store: VectorStore, openai_client: AsyncOpenAI):
+    def __init__(
+        self,
+        storage: StorageAdapter,
+        vector_store: VectorStore,
+        openai_client: AsyncOpenAI,
+        embedding_model: str = DEFAULT_EMBEDDING_MODEL,
+    ):
         self.storage = storage
+        self.embedding_model = embedding_model
         self.vector_store = vector_store
         self.openai_client = openai_client
     
@@ -207,7 +215,7 @@ class HierarchicalMemoryStore(MemoryStore):
         if query.text and self.openai_client:
             try:
                 embedding_response = await self.openai_client.embeddings.create(
-                    model="text-embedding-ada-002",
+                    model=self.embedding_model,
                     input=query.text
                 )
                 embedding = embedding_response.data[0].embedding

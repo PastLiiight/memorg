@@ -166,7 +166,7 @@ class MemorgCLI:
               
             # Get response from OpenAI
             response = await self.client.chat.completions.create(
-                model="gpt-4o-mini",
+                model=self.system.chat_model,
                 messages=messages
             )
             

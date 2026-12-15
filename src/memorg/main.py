@@ -23,6 +23,7 @@ from memorg.window_optimizer import (
 )
 from memorg.storage.sqlite_storage import SQLiteStorageAdapter
 from memorg.vector_store.usearch_vector_store import USearchVectorStore
+from memorg.model_config import DEFAULT_CHAT_MODEL, DEFAULT_EMBEDDING_MODEL
 
 # Import new memory components
 from memorg.memory.core import MemoryType, MemoryScope
@@ -41,36 +42,64 @@ class MemorgSystem:
         self,
         storage: StorageAdapter,  # Handles persistent storage of data
         vector_store: VectorStore,  # Manages vector embeddings for semantic search
-        openai_client: AsyncOpenAI  # OpenAI client for AI operations
+        openai_client: AsyncOpenAI,  # OpenAI client for AI operations
+        chat_model: str = DEFAULT_CHAT_MODEL,  # Model for summaries, entities, chat
+        embedding_model: str = DEFAULT_EMBEDDING_MODEL,  # Model for embeddings
+        embedding_dim: Optional[int] = None,  # Expected embedding size; checked against the vector store
     ):
+        store_dim = getattr(vector_store, "vector_dim", None)
+        if embedding_dim is not None and store_dim is not None and store_dim != embedding_dim:
+            raise ValueError(
+                f"embedding_dim={embedding_dim} does not match the vector store's "
+                f"vector_dim={store_dim}; create the vector store with "
+                f"vector_dim={embedding_dim}"
+            )
+
+        self.chat_model = chat_model
+        self.embedding_model = embedding_model
+        self.embedding_dim = embedding_dim if embedding_dim is not None else store_dim
+
         # Initialize OpenAI client for AI operations
         self.openai_client = openai_client
         
         # Initialize context store which manages data persistence and retrieval
-        self.context_store = ContextStore(storage, vector_store, openai_client)
+        self.context_store = ContextStore(
+            storage, vector_store, openai_client, embedding_model=embedding_model
+        )
         
         # Initialize context manager which handles memory prioritization and compression
         self.context_manager = ContextManager(
             prioritization_strategy=RecencyWeightedStrategy(),  # Prioritizes recent information
-            compression_strategy=ExtractiveSummarization(openai_client),  # Compresses information
-            working_memory=WorkingMemory(capacity=4096)  # Manages active memory
+            compression_strategy=ExtractiveSummarization(openai_client, model=chat_model),  # Compresses information
+            working_memory=WorkingMemory(capacity=4096, model=chat_model)  # Manages active memory
         )
         
         # Initialize retrieval system for searching and ranking information
         self.retrieval_system = RetrievalSystem(
-            query_processor=SimpleQueryProcessor(openai_client),  # Processes search queries
+            query_processor=SimpleQueryProcessor(  # Processes search queries
+                openai_client, model=chat_model, embedding_model=embedding_model
+            ),
             relevance_scorer=MultiFactorScorer()  # Scores search results
         )
         
         # Initialize window optimizer for managing context size
         self.window_optimizer = ContextWindowOptimizer(
-            summarization_strategy=ProgressiveSummarization(openai_client),  # Progressive summarization
-            token_optimization_strategy=TokenOptimizer(openai_client=openai_client)  # Token management
+            summarization_strategy=ProgressiveSummarization(openai_client, model=chat_model),  # Progressive summarization
+            token_optimization_strategy=TokenOptimizer(  # Token management
+                openai_client=openai_client, model=chat_model
+            )
         )
         
         # Initialize new memory components for broader workflow usage
-        self.memory_store = HierarchicalMemoryStore(storage, vector_store, openai_client)
-        self.memory_manager = GenericMemoryManager(self.memory_store, openai_client)
+        self.memory_store = HierarchicalMemoryStore(
+            storage, vector_store, openai_client, embedding_model=embedding_model
+        )
+        self.memory_manager = GenericMemoryManager(
+            self.memory_store,
+            openai_client,
+            chat_model=chat_model,
+            embedding_model=embedding_model,
+        )
         
         logger.info("Initialized MemorgSystem with all components")
 

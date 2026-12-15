@@ -2,6 +2,7 @@ from typing import List, Dict, Any, Optional
 from datetime import datetime
 import uuid
 from openai import AsyncOpenAI
+from memorg.model_config import DEFAULT_CHAT_MODEL, DEFAULT_EMBEDDING_MODEL
 
 from memorg.memory.core import MemoryItem, MemoryType, MemoryScope, MemoryQuery, SearchResult, MemoryManager
 from memorg.memory.store import HierarchicalMemoryStore
@@ -12,27 +13,39 @@ from memorg.window_optimizer import ContextWindowOptimizer, ProgressiveSummariza
 class GenericMemoryManager(MemoryManager):
     """Generic memory manager that provides high-level memory operations."""
     
-    def __init__(self, memory_store: HierarchicalMemoryStore, openai_client: AsyncOpenAI):
+    def __init__(
+        self,
+        memory_store: HierarchicalMemoryStore,
+        openai_client: AsyncOpenAI,
+        chat_model: str = DEFAULT_CHAT_MODEL,
+        embedding_model: str = DEFAULT_EMBEDDING_MODEL,
+    ):
         self.memory_store = memory_store
+        self.chat_model = chat_model
+        self.embedding_model = embedding_model
         self.openai_client = openai_client
         
         # Initialize context management components
         self.context_manager = ContextManager(
             prioritization_strategy=RecencyWeightedStrategy(),
-            compression_strategy=ExtractiveSummarization(openai_client),
-            working_memory=WorkingMemory(capacity=4096)
+            compression_strategy=ExtractiveSummarization(openai_client, model=chat_model),
+            working_memory=WorkingMemory(capacity=4096, model=chat_model)
         )
         
         # Initialize retrieval system
         self.retrieval_system = RetrievalSystem(
-            query_processor=SimpleQueryProcessor(openai_client),
+            query_processor=SimpleQueryProcessor(
+                openai_client, model=chat_model, embedding_model=embedding_model
+            ),
             relevance_scorer=MultiFactorScorer()
         )
         
         # Initialize window optimizer
         self.window_optimizer = ContextWindowOptimizer(
-            summarization_strategy=ProgressiveSummarization(openai_client),
-            token_optimization_strategy=TokenOptimizer(openai_client=openai_client)
+            summarization_strategy=ProgressiveSummarization(openai_client, model=chat_model),
+            token_optimization_strategy=TokenOptimizer(
+                openai_client=openai_client, model=chat_model
+            )
         )
     
     async def create_item(
@@ -59,7 +72,7 @@ class GenericMemoryManager(MemoryManager):
         if content and self.openai_client:
             try:
                 embedding_response = await self.openai_client.embeddings.create(
-                    model="text-embedding-ada-002",
+                    model=self.embedding_model,
                     input=content
                 )
                 item.embedding = embedding_response.data[0].embedding

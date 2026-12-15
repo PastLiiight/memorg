@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 import math
 from openai import AsyncOpenAI
-import tiktoken
+from memorg.model_config import DEFAULT_CHAT_MODEL, encoding_for_model
 import logging
 from memorg.models import Exchange, Topic, Conversation, Entity
 import json
@@ -157,8 +157,9 @@ class ExtractiveSummarization(CompressionStrategy):
     This strategy uses GPT-4 to create concise summaries while preserving
     important entities and their relationships.
     """
-    def __init__(self, openai_client: AsyncOpenAI):
+    def __init__(self, openai_client: AsyncOpenAI, model: str = DEFAULT_CHAT_MODEL):
         """Initialize the strategy with an OpenAI client for API calls."""
+        self.model = model
         self.openai_client = openai_client
         logger.info("Initialized ExtractiveSummarization with OpenAI client")
 
@@ -203,7 +204,7 @@ Please create a concise summary that preserves these entities and their relation
 
             # Call OpenAI API
             response = await self.openai_client.chat.completions.create(
-                model="gpt-4o-mini",
+                model=self.model,
                 messages=[
                     {"role": "system", "content": system_prompt},
                     {"role": "user", "content": user_prompt}
@@ -261,12 +262,12 @@ class WorkingMemory:
     This class handles allocation and deallocation of tokens for different
     context items, ensuring the total usage stays within capacity.
     """
-    def __init__(self, capacity: int):
+    def __init__(self, capacity: int, model: str = DEFAULT_CHAT_MODEL):
         """Initialize with a maximum token capacity."""
         self.capacity = capacity
         self.allocations: Dict[str, int] = {}
         self._next_allocation_id = 0
-        self.encoding = tiktoken.encoding_for_model("gpt-4o-mini")
+        self.encoding = encoding_for_model(model)
         logger.info(f"Initialized WorkingMemory with capacity={capacity} tokens")
 
     def allocate_tokens(self, content: str, priority: float) -> AllocationResult:

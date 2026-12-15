@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from datetime import datetime
 import re
 from openai import AsyncOpenAI
-import tiktoken
+from memorg.model_config import DEFAULT_CHAT_MODEL, encoding_for_model
 from memorg.models import Exchange, Topic, Conversation, Entity
 import json
 import logging
@@ -62,9 +62,10 @@ class ProgressiveSummarization(SummarizationStrategy):
     and their relationships while eliminating redundancy. It's designed to handle multiple
     pieces of content and combine them into a single, cohesive narrative.
     """
-    def __init__(self, openai_client: AsyncOpenAI):
+    def __init__(self, openai_client: AsyncOpenAI, model: str = DEFAULT_CHAT_MODEL):
         self.openai_client = openai_client
-        self.encoding = tiktoken.encoding_for_model("gpt-4o-mini")
+        self.model = model
+        self.encoding = encoding_for_model(model)
         logger.info("Initialized ProgressiveSummarization with OpenAI client")
 
     def _chunk_content(self, content: str, max_chunk_tokens: int = 4000) -> List[str]:
@@ -119,7 +120,7 @@ class ProgressiveSummarization(SummarizationStrategy):
                     compression_ratio=len(combined_summary.split()) / len(content.split()) if len(content.split()) > 0 else 1.0,
                     metadata={
                         "compression_level": 0.8,
-                        "model": "gpt-4o-mini",
+                        "model": self.model,
                         "temperature": 0.3,
                         "chunks_processed": len(chunks)
                     }
@@ -143,7 +144,7 @@ class ProgressiveSummarization(SummarizationStrategy):
                 compression_ratio=len(chunk_summaries[0].split()) / len(content.split()) if len(content.split()) > 0 else 1.0,
                 metadata={
                     "compression_level": 0.8,
-                    "model": "gpt-4o-mini",
+                    "model": self.model,
                     "temperature": 0.3
                 }
             )
@@ -167,7 +168,7 @@ Important entities to preserve:
 Please create a coherent summary that preserves these entities and their relationships."""
 
         response = await self.openai_client.chat.completions.create(
-            model="gpt-4o-mini",
+            model=self.model,
             messages=[
                 {"role": "system", "content": system_prompt},
                 {"role": "user", "content": user_prompt}
@@ -196,7 +197,7 @@ Important entities to preserve:
 Please create a coherent final summary that preserves these entities and their relationships."""
 
         response = await self.openai_client.chat.completions.create(
-            model="gpt-4o-mini",
+            model=self.model,
             messages=[
                 {"role": "system", "content": system_prompt},
                 {"role": "user", "content": user_prompt}
@@ -211,10 +212,16 @@ class TokenOptimizer(TokenOptimizationStrategy):
     This strategy ensures content fits within token limits while preserving key information.
     It uses tiktoken for token counting and GPT for content optimization when needed.
     """
-    def __init__(self, openai_client: AsyncOpenAI, max_tokens: int = 4096):
+    def __init__(
+        self,
+        openai_client: AsyncOpenAI,
+        max_tokens: int = 4096,
+        model: str = DEFAULT_CHAT_MODEL,
+    ):
         self.openai_client = openai_client
         self.max_tokens = max_tokens
-        self.encoding = tiktoken.encoding_for_model("gpt-4o-mini")
+        self.model = model
+        self.encoding = encoding_for_model(model)
 
     async def optimize(self, content: str, max_tokens: int) -> OptimizedContext:
         """Optimizes content to fit within token limits while preserving key information.
@@ -248,7 +255,7 @@ Text to optimize:
 {content}"""
 
         response = await self.openai_client.chat.completions.create(
-            model="gpt-4o-mini",
+            model=self.model,
             messages=[
                 {"role": "system", "content": "You are a helpful assistant that creates concise versions of text while preserving key information."},
                 {"role": "user", "content": prompt}
@@ -264,7 +271,7 @@ Text to optimize:
             preserved_entities=[],  # This should be populated by the caller
             metadata={
                 "optimization_level": optimized_tokens / current_tokens,
-                "model": "gpt-4o-mini",
+                "model": self.model,
             }
         )
 
