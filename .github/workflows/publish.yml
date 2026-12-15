@@ -9,7 +9,11 @@ permissions:
   contents: read    # This is required for actions/checkout
 
 jobs:
+  tests:
+    uses: ./.github/workflows/ci.yml
+
   deploy:
+    needs: tests
     runs-on: ubuntu-latest
     steps:
     - uses: actions/checkout@v4
