@@ -3,7 +3,7 @@ from datetime import datetime
 import uuid
 from openai import AsyncOpenAI
 
-from memorg.memory.core import MemoryItem, MemoryType, MemoryScope, SearchResult, MemoryManager
+from memorg.memory.core import MemoryItem, MemoryType, MemoryScope, MemoryQuery, SearchResult, MemoryManager
 from memorg.memory.store import HierarchicalMemoryStore
 from memorg.context_manager import ContextManager, RecencyWeightedStrategy, ExtractiveSummarization, WorkingMemory
 from memorg.retrieval import RetrievalSystem, SimpleQueryProcessor, MultiFactorScorer
@@ -109,31 +109,23 @@ class GenericMemoryManager(MemoryManager):
         limit: int = 10
     ) -> List[SearchResult]:
         """Search memory for relevant items."""
-        # Build filters based on search parameters
-        filters = {}
-        if item_types:
-            filters["type"] = [t.value for t in item_types]
-        if tags:
-            filters["tags"] = tags
-        
-        # Create memory query
-        memory_query = {
-            "text": query,
-            "scope": scope,
-            "filters": filters,
-            "limit": limit
-        }
-        
         # Use the retrieval system to process the query
         processed_query = await self.retrieval_system.process_query(query, {})
-        
+
         # Get initial results from memory store
-        initial_results = await self.memory_store.search(memory_query)
-        
+        initial_results = await self.memory_store.search(
+            MemoryQuery(text=query, scope=scope, limit=limit)
+        )
+        items = [
+            result.item for result in initial_results
+            if (not item_types or result.item.type in item_types)
+            and (not tags or set(tags) <= set(result.item.tags))
+        ]
+
         # Score and rank results using the retrieval system
         context = {}  # Empty context for now
         ranked_results = await self.retrieval_system.rank_results(
-            [result.item for result in initial_results],
+            items,
             processed_query,
             context,
             limit

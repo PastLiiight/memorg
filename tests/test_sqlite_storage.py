@@ -102,18 +102,11 @@ class TestSQLiteStorage:
         await storage_adapter.write("sessions", "test-2", data2)
         await storage_adapter.write("sessions", "test-3", data3)
         
-        # Query with filter (this is a basic test - the actual implementation
-        # might need more complex filtering)
-        # For now, we'll test that it doesn't crash
-        try:
-            result = await storage_adapter.query("sessions", {"category": "A"})
-            # This might not return results depending on the implementation
-            # but it shouldn't crash
-        except Exception as e:
-            # If there's an exception, it should be related to the filter format
-            # not a fundamental issue with the method
-            pass
-    
+        result = await storage_adapter.query("sessions", {"category": "A"})
+        assert sorted(item["id"] for item in result) == ["test-1", "test-3"]
+
+        assert await storage_adapter.query("sessions", {"category": "C"}) == []
+
     @pytest.mark.asyncio
     async def test_get_stats(self, storage_adapter):
         """Test getting storage statistics."""

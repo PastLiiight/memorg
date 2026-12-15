@@ -24,7 +24,7 @@ class SQLiteStorageAdapter(StorageAdapter):
         """Initialize the SQLite database with necessary tables."""
         with sqlite3.connect(self.db_path) as conn:
             # Create main tables
-            for collection in ["sessions", "conversations", "topics", "exchanges"]:
+            for collection in ["sessions", "conversations", "topics", "exchanges", "custom_memory"]:
                 conn.execute(f"""
                     CREATE TABLE IF NOT EXISTS {collection} (
                         id TEXT PRIMARY KEY,
@@ -140,7 +140,10 @@ class SQLiteStorageAdapter(StorageAdapter):
                 conditions = []
                 params = []
                 for key, value in filter.items():
-                    conditions.append(f"json_extract(data, '$.{key}') = ?")
+                    # Compare JSON values on both sides: json_extract returns
+                    # SQL values, so a JSON-encoded parameter must be decoded
+                    # the same way or strings and numbers never match.
+                    conditions.append(f"json_extract(data, '$.{key}') = json_extract(?, '$')")
                     params.append(json.dumps(value))
                 
                 query = f"SELECT data FROM {collection}"

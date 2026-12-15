@@ -30,7 +30,7 @@ class HierarchicalMemoryStore(MemoryStore):
                 conversations=[],
                 metadata=item.metadata
             )
-            await self.storage.write("sessions", item.id, session.__dict__)
+            await self.storage.write("sessions", item.id, self._with_item_fields(session, item))
         elif item.type == MemoryType.CONVERSATION:
             conversation = Conversation(
                 id=item.id,
@@ -42,7 +42,7 @@ class HierarchicalMemoryStore(MemoryStore):
                 embedding=item.embedding or [],
                 metadata=item.metadata
             )
-            await self.storage.write("conversations", item.id, conversation.__dict__)
+            await self.storage.write("conversations", item.id, self._with_item_fields(conversation, item))
         elif item.type == MemoryType.TOPIC:
             topic = Topic(
                 id=item.id,
@@ -55,7 +55,7 @@ class HierarchicalMemoryStore(MemoryStore):
                 key_entities=[],
                 metadata=item.metadata
             )
-            await self.storage.write("topics", item.id, topic.__dict__)
+            await self.storage.write("topics", item.id, self._with_item_fields(topic, item))
         elif item.type == MemoryType.EXCHANGE:
             # For exchanges, we need to create Message objects
             user_msg = Message(
@@ -78,7 +78,7 @@ class HierarchicalMemoryStore(MemoryStore):
                 embedding=item.embedding or [],
                 metadata=item.metadata
             )
-            await self.storage.write("exchanges", item.id, exchange.__dict__)
+            await self.storage.write("exchanges", item.id, self._with_item_fields(exchange, item))
             
             # Add to vector store if we have an embedding
             if item.embedding:
@@ -112,6 +112,23 @@ class HierarchicalMemoryStore(MemoryStore):
         
         return item.id
     
+    @staticmethod
+    def _with_item_fields(model: Any, item: MemoryItem) -> Dict[str, Any]:
+        """Return the model's fields plus the MemoryItem fields it has no place for.
+
+        Session, Conversation, Topic and Exchange do not hold the item's content,
+        parent, tags or (except Exchange) importance. Without these keys an item
+        read back by ``retrieve`` loses them, and keyword search, which indexes
+        ``$.content``, cannot find it.
+        """
+        return {
+            **model.__dict__,
+            "content": item.content,
+            "importance_score": item.importance_score,
+            "parent_id": item.parent_id,
+            "tags": item.tags,
+        }
+
     async def _update_parent_relationship(self, parent_id: str, child_id: str, child_type: MemoryType):
         """Update the parent item to include the new child."""
         # This would need to be implemented based on the specific parent type
@@ -175,13 +192,11 @@ class HierarchicalMemoryStore(MemoryStore):
     
     async def delete(self, item_id: str) -> bool:
         """Delete a memory item."""
-        # Try to delete from each collection
+        # Delete from the collection that holds the item, if any
         for collection in ["sessions", "conversations", "topics", "exchanges", "custom_memory"]:
-            try:
+            if await self.storage.read(collection, item_id) is not None:
                 await self.storage.delete(collection, item_id)
                 return True
-            except:
-                continue
         return False
     
     async def search(self, query: MemoryQuery) -> List[SearchResult]:
@@ -253,9 +268,13 @@ class HierarchicalMemoryStore(MemoryStore):
     
     async def get_children(self, parent_id: str, item_type: Optional[MemoryType] = None) -> List[MemoryItem]:
         """Get child items of a parent item."""
-        # This would need to be implemented based on how parent-child relationships are stored
-        # For now, we'll return an empty list
-        return []
+        children = []
+        for collection in ["sessions", "conversations", "topics", "exchanges", "custom_memory"]:
+            for data in await self.storage.query(collection, {"parent_id": parent_id}):
+                child = self._convert_to_memory_item(data, collection)
+                if item_type is None or child.type == item_type:
+                    children.append(child)
+        return children
     
     async def get_parent(self, item_id: str) -> Optional[MemoryItem]:
         """Get the parent of an item."""
