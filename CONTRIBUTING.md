@@ -19,8 +19,9 @@ If you have a fix or workaround, mention it — even partial information helps.
 2. **Make focused changes**: keep each PR scoped to one logical change.
 3. **Add tests** for new behavior or bug fixes when there's a reasonable place to put them.
 4. **Run existing tests** locally and ensure they pass.
-5. **Write a clear commit message** that explains *why* the change is needed, not just *what* changed.
-6. **Open a PR** with a description that covers motivation, approach, and any tradeoffs.
+5. **Update the changelog**: add an entry under `## [Unreleased]` in `CHANGELOG.md` (see [Changelog](#changelog) below).
+6. **Write a clear commit message** that explains *why* the change is needed, not just *what* changed.
+7. **Open a PR** with a description that covers motivation, approach, and any tradeoffs.
 
 Smaller, well-described PRs are merged faster than large multi-purpose ones.
 
@@ -38,8 +39,18 @@ Smaller, well-described PRs are merged faster than large multi-purpose ones.
 
 ## Documentation
 
-- Update the README or docs site (`documentation/`) when public behavior changes.
+- Update the README or docs site (`documentation/`) when public behavior changes, and add a `CHANGELOG.md` entry if it's user-facing.
 - New features that are reachable from the public API need at least a one-paragraph note.
+
+## Changelog
+
+We keep a [CHANGELOG](CHANGELOG.md) in the [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) format, and follow the [versioning policy](CHANGELOG.md#versioning) described there.
+
+- Every user-facing PR must add a line under `## [Unreleased]` in `CHANGELOG.md`, in the matching group: **Added**, **Changed**, **Deprecated**, **Removed**, **Fixed**, or **Security**.
+- Write for users, not maintainers: describe what changed for them, not which files you touched. Reference the issue or PR number, e.g. `(#27)`.
+- Docs-only changes, CI tweaks, and internal refactors with no user-visible effect can skip the entry.
+- Changes to the public surface (Python API, CLI, MCP tool names, or the on-disk storage format) must be called out under **Changed** or **Removed**.
+- Storage-format changes must include a migration or a documented export/import path in the same PR, because an incompatible change loses users' memory data.
 
 ## Areas that need help
 
